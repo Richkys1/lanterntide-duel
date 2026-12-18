@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanterntide Duel — a card game of the drowned light</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <header id="topbar">
+    <div class="brand"><span class="brand-mark">✦</span> LANTERNTIDE <span class="brand-sub">DUEL</span></div>
+    <div id="turn-banner">Turn 1 · Your move</div>
+    <div id="tide-banner">High tide: Current lane +1 power</div>
+    <div id="counters"></div>
+  </header>
+
+  <main id="table">
+    <section id="board-wrap">
+      <div id="opponent-row" class="hero-row"></div>
+      <div id="lanes"></div>
+      <div id="player-row" class="hero-row"></div>
+      <div id="hand-row">
+        <div id="hand"></div>
+        <div id="controls">
+          <button id="end-turn" type="button">End turn ⏎</button>
+          <button id="restart" type="button">New duel</button>
+          <button id="sound" type="button">Sound: on</button>
+          <p id="hint">Click a card, then a lane.<br>Click a glowing creature to attack.<br>Keys 1–7 pick a card, Q/W/E play it.</p>
+        </div>
+      </div>
+    </section>
+    <aside id="side">
+      <h2>Duel log</h2>
+      <ol id="log"></ol>
+      <div id="keyword-box">
+        <h3>Keywords</h3>
+        <p><b>Rush</b> attacks the turn it lands.</p>
+        <p><b>Guard</b> soaks the lane's blows.</p>
+        <p><b>Pierce</b> spills spare damage to the hero.</p>
+        <p><b>Surge</b> draws a card. <b>Mend</b> heals your hero.</p>
+        <p>The <b>high tide</b> lane grants +1 power and shifts every round — play into it, or bait the Keeper out of it.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div id="overlay"></div>
+  <p id="status" aria-live="polite"></p>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
