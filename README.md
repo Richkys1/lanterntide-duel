@@ -42,6 +42,12 @@ biggest threat, holds his spells until they matter, and telegraphs his
 intent in the duel log before he moves — read him, and you can counter him.
 In testing he beat a naive auto-player 43 games out of 60, so bring a plan.
 
+Combat reads at a glance, too: attackers lunge across their lane, the
+creature that takes the hit shakes under a floating red damage number,
+Mend and Second Wind float green over the hero they heal, fresh summons
+pop onto the board, and Wren's lantern flickers brighter while it is her
+move.
+
 ## What's in here
 
 - `game/` — the playable game: `index.html`, `style.css`, and small modules

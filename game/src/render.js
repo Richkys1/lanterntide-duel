@@ -38,7 +38,7 @@ export function cardFace(card, opts = {}) {
   const suit = SUITS[card.suit];
   const spell = card.keyword === 'Spell';
   return `<div class="card suit-${card.suit} ${opts.cls ?? ''}" ${opts.attrs ?? ''}
-      style="--suit:${suit.hue}" title="${card.name} — ${card.text}">
+      style="--suit:${suit.hue}${opts.style ?? ''}" title="${card.name} — ${card.text}">
     <div class="card-top"><span class="cost" title="Energy cost">${card.cost}</span>
       <span class="card-name">${card.name}</span><span class="suit-glyph">${suit.glyph}</span></div>
     ${cardArt(card)}
@@ -49,7 +49,34 @@ export function cardFace(card, opts = {}) {
   </div>`;
 }
 
-function heroPanel(game, sideKey) {
+// --- combat feedback: floating numbers + one-shot card animations --------
+// ui.floaters holds drained fx events with a `born` timestamp. Rebuilding
+// the DOM mid-animation would restart it, so every animated element gets a
+// negative animation-delay equal to its age and simply continues.
+function ageOf(fx) { return Math.max(0, Date.now() - fx.born); }
+
+function floatersHtml(ui, match) {
+  return (ui.floaters ?? []).filter(match).map((fx) => {
+    const tone = fx.kind.endsWith('heal') ? 'heal' : 'damage';
+    const hero = fx.kind.startsWith('hero-') ? ' hero-fx' : '';
+    return `<span class="floater ${tone}${hero}" style="animation-delay:${-ageOf(fx)}ms">${fx.text}</span>`;
+  }).join('');
+}
+
+// The single strongest motion on a board card: a lunge beats the shake of
+// taking return damage, which beats the pop of being summoned.
+function motionFx(ui, sideKey, lane) {
+  const here = (ui.floaters ?? []).filter((fx) => fx.side === sideKey && fx.lane === lane);
+  const pick = here.find((fx) => fx.kind === 'lunge')
+    ?? here.find((fx) => fx.kind === 'hit')
+    ?? here.find((fx) => fx.kind === 'summon');
+  if (!pick) return { cls: '', style: '' };
+  const cls = pick.kind === 'lunge' ? (sideKey === 'player' ? 'lunge-up' : 'lunge-down')
+    : pick.kind === 'hit' ? 'hit-shake' : 'summon-pop';
+  return { cls, style: `;animation-delay:${-ageOf(pick)}ms` };
+}
+
+function heroPanel(game, sideKey, ui) {
   const side = game[sideKey];
   const foe = sideKey === 'keeper';
   const pips = Array.from({ length: side.maxEnergy }, (_, i) =>
@@ -57,11 +84,13 @@ function heroPanel(game, sideKey) {
   const backs = foe
     ? `<div class="hand-backs">${side.hand.map(() => '<span class="card-back">✦</span>').join('')}
        <span class="hand-count">${side.hand.length} in hand</span></div>` : '';
-  return `<div class="hero ${foe ? 'keeper' : 'player'} ${game.active === sideKey && !game.winner ? 'active' : ''}">
-    <div class="portrait">${foe ? '♆' : '✦'}</div>
-    <div class="hero-meta"><div class="hero-name">${side.name}</div>
+  const lit = !foe && game.active === 'player' && !game.winner;
+  return `<div class="hero ${foe ? 'keeper' : 'player'} ${game.active === sideKey && !game.winner ? 'active' : ''} ${lit ? 'lantern-lit' : ''}">
+    <div class="portrait" title="${lit ? 'Your lantern is lit — your move' : ''}">${foe ? '♆' : '✦'}</div>
+    <div class="hero-meta"><div class="hero-name">${side.name}${lit ? ' <span class="turn-tag">your move</span>' : ''}</div>
       <div class="hero-title">${side.title}</div></div>
-    <div class="hero-life" title="Life">♥ ${side.life}<small>/${side.maxLife}</small></div>
+    <div class="hero-life-wrap"><div class="hero-life" title="Life">♥ ${side.life}<small>/${side.maxLife}</small></div>
+      ${floatersHtml(ui, (fx) => fx.side === sideKey && fx.kind.startsWith('hero-'))}</div>
     <div class="hero-energy" title="Energy">${pips}<span>${side.energy}/${side.maxEnergy} energy</span></div>
     <div class="hero-counts">Deck ${side.deck.length} · Discard ${side.discard.length} · Board ⚔ ${boardPower(game, sideKey)}</div>
     ${backs}
@@ -70,21 +99,26 @@ function heroPanel(game, sideKey) {
 
 function laneSlot(game, sideKey, lane, ui) {
   const creature = game.board[sideKey][lane];
+  // The wrapper anchors floating numbers — including over empty water when
+  // the creature that just took the hit sank.
+  const numbers = floatersHtml(ui, (fx) => fx.side === sideKey && fx.lane === lane && fx.text);
   if (!creature) {
     const canPlay = sideKey === 'player' && ui.selected !== null && game.active === 'player' && !game.winner;
-    return `<div class="slot empty ${canPlay ? 'target' : ''}" data-lane="${lane}" data-side="${sideKey}">
-      <span>${canPlay ? 'Play here' : 'empty water'}</span></div>`;
+    return `<div class="slot-wrap"><div class="slot empty ${canPlay ? 'target' : ''}" data-lane="${lane}" data-side="${sideKey}">
+      <span>${canPlay ? 'Play here' : 'empty water'}</span></div>${numbers}</div>`;
   }
   const card = cardById(creature.id);
   const ready = sideKey === 'player' && creature.ready && !creature.sick
     && game.active === 'player' && !game.winner;
-  return cardFace(card, {
-    cls: `on-board ${ready ? 'ready' : ''} ${creature.sick ? 'sick' : ''}`,
+  const motion = motionFx(ui, sideKey, lane);
+  return `<div class="slot-wrap">${cardFace(card, {
+    cls: `on-board ${ready ? 'ready' : ''} ${creature.sick ? 'sick' : ''} ${motion.cls}`,
     attrs: `data-lane="${lane}" data-side="${sideKey}"`,
+    style: motion.style,
     power: effectivePower(game, sideKey, lane),
     health: creature.health,
     hurt: creature.health < creature.maxHealth,
-  });
+  })}${numbers}</div>`;
 }
 
 export function render(game, ui) {
@@ -96,9 +130,10 @@ export function render(game, ui) {
   $('counters').textContent =
     `Your deck ${game.player.deck.length} · Keeper deck ${game.keeper.deck.length} · Discards ${game.player.discard.length}/${game.keeper.discard.length}`;
 
-  $('opponent-row').innerHTML = heroPanel(game, 'keeper')
+  document.body.dataset.active = game.winner ? '' : game.active;
+  $('opponent-row').innerHTML = heroPanel(game, 'keeper', ui)
     + `<div class="intent">${game.winner ? '' : keeperIntent(game)}</div>`;
-  $('player-row').innerHTML = heroPanel(game, 'player');
+  $('player-row').innerHTML = heroPanel(game, 'player', ui);
 
   $('lanes').innerHTML = LANES.map((lane, i) => `
     <div class="lane ${i === game.tideLane ? 'tide' : ''}">

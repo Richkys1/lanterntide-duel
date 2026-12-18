@@ -143,4 +143,69 @@ html, body { margin: 0; padding: 0; background: #06121f; color: #eaf4fb;
 .final-score { display: flex; justify-content: center; gap: 34px; font-size: 19px;
   font-weight: bold; color: #ffe9a8; margin: 4px 0 16px; }
 
+/* ---- combat feedback: floating numbers, lunges, the lit lantern ---- */
+.slot-wrap { position: relative; width: 118px; height: 130px; flex: none; }
+.hero-life-wrap { position: relative; }
+.floater { position: absolute; left: 50%; top: 42px; z-index: 6; pointer-events: none;
+  font-size: 31px; font-weight: bold; white-space: nowrap; letter-spacing: 1px;
+  transform: translate(-50%, 0); animation: floatUp 1.6s ease-out forwards; }
+.floater.damage { color: #ff5d73; text-shadow: 0 2px 0 rgba(40,0,8,.85), 0 0 16px rgba(255,45,85,.8); }
+.floater.heal { color: #7dff9a; text-shadow: 0 2px 0 rgba(0,40,14,.85), 0 0 16px rgba(60,255,140,.75); }
+.floater.hero-fx { top: -16px; font-size: 27px; }
+@keyframes floatUp {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(.65); }
+  16% { opacity: 1; transform: translate(-50%, 0) scale(1.18); }
+  32% { opacity: 1; transform: translate(-50%, -9px) scale(1); }
+  78% { opacity: 1; transform: translate(-50%, -32px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(.96); }
+}
+.card.lunge-up { animation: lungeUp .8s ease-in-out; z-index: 5; }
+.card.lunge-down { animation: lungeDown .8s ease-in-out; z-index: 5; }
+@keyframes lungeUp {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(-24px) scale(1.05); }
+  58% { transform: translateY(-19px) scale(1.04); }
+}
+@keyframes lungeDown {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(24px) scale(1.05); }
+  58% { transform: translateY(19px) scale(1.04); }
+}
+.card.hit-shake { animation: hitShake .5s ease-in-out; }
+@keyframes hitShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-6px) rotate(-1.6deg); }
+  38% { transform: translateX(6px) rotate(1.6deg); }
+  58% { transform: translateX(-4px); }
+  78% { transform: translateX(3px); }
+}
+.card.summon-pop { animation: summonPop .55s ease-out; }
+@keyframes summonPop {
+  0% { transform: scale(.78) translateY(10px); box-shadow: 0 0 0 3px #ffd166, 0 0 30px rgba(255,183,3,.95); }
+  55% { transform: scale(1.07) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); }
+}
+/* Wren's lantern burns brighter while it is her move. */
+.hero.lantern-lit { border-color: #ffd166;
+  box-shadow: 0 0 24px rgba(255,183,3,.5), inset 0 0 22px rgba(255,183,3,.16); }
+.hero.lantern-lit .portrait { animation: lanternFlicker 1.7s ease-in-out infinite; }
+@keyframes lanternFlicker {
+  0%, 100% { box-shadow: 0 0 10px 2px rgba(255,183,3,.55); color: #ffe9a8; }
+  45% { box-shadow: 0 0 24px 8px rgba(255,183,3,.95); color: #fff7d6; }
+  65% { box-shadow: 0 0 15px 4px rgba(255,183,3,.7); }
+}
+.turn-tag { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #3a2703;
+  background: linear-gradient(180deg, #ffe9a8, #ffb703); border-radius: 999px;
+  padding: 2px 9px; margin-left: 8px; vertical-align: 3px; box-shadow: 0 0 12px rgba(255,183,3,.8); }
+body[data-active="player"] .brand-mark { animation: lanternFlicker 1.7s ease-in-out infinite; }
+#controls #end-turn:not(:disabled) { animation: endTurnGlow 1.7s ease-in-out infinite; }
+@keyframes endTurnGlow {
+  0%, 100% { box-shadow: 0 0 6px rgba(255,183,3,.45); }
+  50% { box-shadow: 0 0 20px rgba(255,183,3,.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floater, .card.lunge-up, .card.lunge-down, .card.hit-shake, .card.summon-pop,
+  .hero.lantern-lit .portrait, #controls #end-turn:not(:disabled) { animation-duration: .01s; }
+}
+
 @media (max-width: 1300px) { #stage { transform-origin: top left; } }

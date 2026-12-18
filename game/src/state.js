@@ -25,7 +25,7 @@ export function createGame(seed = 1) {
   const rng = makeRng(seed);
   const game = {
     seed, rng, turn: 1, active: 'player', phase: 'title',
-    tideLane: 1, winner: null, log: [], lastEvent: '',
+    tideLane: 1, winner: null, log: [], lastEvent: '', fx: [],
     player: makeSide('Wren', 'Lantern-keeper of the last light', buildDeck(rng)),
     keeper: makeSide('The Drowned Keeper', 'He keeps what the sea took', buildDeck(rng)),
     board: { player: [null, null, null], keeper: [null, null, null] },
@@ -34,6 +34,14 @@ export function createGame(seed = 1) {
   startTurn(game, 'player');
   logLine(game, 'The lantern is lit. The Drowned Keeper rises to answer.');
   return game;
+}
+
+// Visual feedback queue: rules push small events (damage/heal numbers,
+// lunges, hit shakes, summon pops) and the UI drains them on each render.
+// Purely cosmetic — nothing here feeds back into the rules.
+export function pushFx(game, fx) {
+  game.fx.push(fx);
+  if (game.fx.length > 24) game.fx.shift();
 }
 
 export function logLine(game, text) {
@@ -47,6 +55,7 @@ export function drawCard(game, sideKey, silent = false) {
   if (side.deck.length === 0) {
     side.fatigue += 1;
     side.life -= side.fatigue;
+    pushFx(game, { kind: 'hero-damage', side: sideKey, text: `-${side.fatigue}` });
     if (!silent) logLine(game, `${side.name}'s deck is dry — fatigue bites for ${side.fatigue}.`);
     checkWinner(game);
     return null;
@@ -99,7 +108,9 @@ export function playCard(game, sideKey, handIndex, lane) {
   if (isSpell(card)) {
     side.discard.push(id);
     if (id === 'second-wind') {
+      const healed = Math.min(3, side.maxLife - side.life);
       side.life = Math.min(side.maxLife, side.life + 3);
+      if (healed > 0) pushFx(game, { kind: 'hero-heal', side: sideKey, text: `+${healed}` });
       drawCard(game, sideKey);
       logLine(game, `${side.name} casts Second Wind — breath returns, a card follows.`);
     } else {
@@ -107,6 +118,7 @@ export function playCard(game, sideKey, handIndex, lane) {
         .sort((a, b) => b.power - a.power);
       if (targets[0]) damageCreature(game, foeKey, targets[0].lane, 2);
       game[foeKey].life -= 1;
+      pushFx(game, { kind: 'hero-damage', side: foeKey, text: '-1' });
       logLine(game, `${side.name} looses an Ember Volley over the water.`);
     }
     checkWinner(game);
@@ -119,12 +131,15 @@ export function playCard(game, sideKey, handIndex, lane) {
     sick: card.keyword !== 'Rush', ready: card.keyword === 'Rush',
   };
   game.board[sideKey][lane] = creature;
+  pushFx(game, { kind: 'summon', side: sideKey, lane });
   logLine(game, `${side.name} plays ${card.name} into ${LANES[lane].name}.`);
 
   if (card.keyword === 'Surge') { drawCard(game, sideKey); logLine(game, 'Surge — the tide brings another card.'); }
   if (card.keyword === 'Mend') {
     const heal = id === 'bell-golem' ? 3 : 2;
+    const healed = Math.min(heal, side.maxLife - side.life);
     side.life = Math.min(side.maxLife, side.life + heal);
+    if (healed > 0) pushFx(game, { kind: 'hero-heal', side: sideKey, text: `+${healed}` });
     logLine(game, `Mend — ${side.name} recovers ${heal} life.`);
   }
   return 'creature';
@@ -134,6 +149,8 @@ export function damageCreature(game, sideKey, lane, amount) {
   const creature = game.board[sideKey][lane];
   if (!creature || amount <= 0) return 0;
   creature.health -= amount;
+  pushFx(game, { kind: 'damage', side: sideKey, lane, text: `-${amount}` });
+  pushFx(game, { kind: 'hit', side: sideKey, lane });
   if (creature.health <= 0) {
     game.board[sideKey][lane] = null;
     game[sideKey].discard.push(creature.id);
@@ -152,12 +169,14 @@ export function attack(game, sideKey, lane) {
   const attacker = game.board[sideKey][lane];
   if (!attacker || !attacker.ready || attacker.sick || game.winner) return null;
   attacker.ready = false;
+  pushFx(game, { kind: 'lunge', side: sideKey, lane });
   const power = effectivePower(game, sideKey, lane);
   const defender = game.board[foeKey][lane];
   const name = cardById(attacker.id).name;
 
   if (!defender) {
     game[foeKey].life -= power;
+    pushFx(game, { kind: 'hero-damage', side: foeKey, text: `-${power}` });
     logLine(game, `${name} strikes ${game[foeKey].name} for ${power}.`);
   } else {
     const defPower = effectivePower(game, foeKey, lane);
@@ -165,6 +184,7 @@ export function attack(game, sideKey, lane) {
     logLine(game, `${name} crashes into ${cardById(defender.id).name} (${power} vs ${defPower}).`);
     if (attacker.keyword === 'Pierce' && overkill > 0) {
       game[foeKey].life -= overkill;
+      pushFx(game, { kind: 'hero-damage', side: foeKey, text: `-${overkill}` });
       logLine(game, `Pierce — ${overkill} spills through to ${game[foeKey].name}.`);
     }
     if (game.board[sideKey][lane] === attacker) damageCreature(game, sideKey, lane, defPower);

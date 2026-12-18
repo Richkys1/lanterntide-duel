@@ -11,10 +11,25 @@ import { sfx, setMuted, isMuted } from './audio.js';
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? Math.floor(Math.random() * 1e9));
 let game = createGame(seed);
-const ui = { selected: null };
+const ui = { selected: null, floaters: [] };
 let keeperTimer = null;
+let fxTimer = null;
 
-function refresh() { render(game, ui); wireOverlay(); }
+// Combat feedback: the rules queue fx events; each refresh stamps and
+// adopts them, then one cleanup pass a beat later retires the spent ones
+// (their CSS animations run 0.5–1.6s, so nothing vanishes mid-flight).
+function drainFx() {
+  if (!game.fx?.length) return;
+  const now = Date.now();
+  ui.floaters.push(...game.fx.splice(0).map((fx) => ({ ...fx, born: now })));
+  clearTimeout(fxTimer);
+  fxTimer = setTimeout(() => {
+    ui.floaters = ui.floaters.filter((fx) => Date.now() - fx.born < 1600);
+    refresh();
+  }, 1650);
+}
+
+function refresh() { drainFx(); render(game, ui); wireOverlay(); }
 
 function wireOverlay() {
   const start = document.getElementById('start');
@@ -25,9 +40,11 @@ function wireOverlay() {
 
 function newDuel() {
   clearTimeout(keeperTimer);
+  clearTimeout(fxTimer);
   game = createGame(Math.floor(Math.random() * 1e9));
   game.phase = 'play';
   ui.selected = null;
+  ui.floaters = [];
   sfx.bell();
   refresh();
 }
@@ -163,11 +180,25 @@ function presetDuel() {
     'Your move: the Abyss is open, and the Leviathan costs exactly 5.',
   ];
   g.lastEvent = g.log[g.log.length - 1];
+  g.fx = []; // setup plays are not combat — no feedback for them
   return g;
 }
 
 const shot = params.get('shot');
-if (shot === 'play') { game = presetDuel(); ui.selected = 0; }
+if (shot === 'play') {
+  game = presetDuel();
+  ui.selected = 0;
+  // Freeze the log's last exchange mid-flight: the Dancer lunges, the
+  // Knight reels under a -3, and the Moth's Mend floats +2 over Wren.
+  // Negative ages are just animation-delay — the same path live play uses.
+  const now = Date.now();
+  ui.floaters = [
+    { kind: 'lunge', side: 'player', lane: 1, born: now - 180 },
+    { kind: 'hit', side: 'keeper', lane: 1, born: now - 90 },
+    { kind: 'damage', side: 'keeper', lane: 1, text: '-3', born: now - 260 },
+    { kind: 'hero-heal', side: 'player', text: '+2', born: now - 380 },
+  ];
+}
 else if (shot === 'win') {
   game = presetDuel();
   game.keeper.life = 0; game.player.life = 9; game.winner = 'player'; game.phase = 'won';
